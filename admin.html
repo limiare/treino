@@ -75,6 +75,9 @@ button.alt{background:var(--card);color:var(--fg);border:1px solid var(--ln)}
 .bib-list{max-height:240px;overflow:auto;margin-top:8px;border:1px solid var(--ln);border-radius:10px;background:var(--bg)}
 .bib-it{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--ln);font-size:.9em}.bib-it:last-child{border:0}
 .dc-box{margin-top:10px;border-top:1px solid var(--ln);padding-top:8px;font-size:.88em}.dc-box table{width:100%;border-collapse:collapse;margin:6px 0}.dc-box th,.dc-box td{padding:5px 4px;border-bottom:1px solid var(--ln);text-align:left;font-variant-numeric:tabular-nums}.dc-box th{color:var(--mut);font-weight:600;font-size:.85em}
+.adm-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.9em;font-weight:700;z-index:90;max-width:92vw;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.hist-it{border-left:3px solid var(--ac);padding:4px 0 4px 10px;margin:8px 0;font-size:.86em}
+.dup-box{margin-top:8px;border-top:1px solid var(--ln);padding-top:8px}
 #printBox{display:none}
 @media print{@page{size:A4;margin:10mm}body{max-width:none;background:#fff;color:#111;padding:0;font-size:10pt}.hero,.v{display:none!important}#printBox{display:block!important}#printBox h1{margin:0;font-size:14pt;color:#0f766e}#printBox .pm{font-size:8.5pt;color:#444;margin:2px 0 8px}#printBox table{width:100%;border-collapse:collapse;margin-top:6px}#printBox th,#printBox td{border:1px solid #cbd5e1;padding:5px;vertical-align:middle;font-size:8.5pt}#printBox th{background:#e6f4f1;color:#0f766e;text-align:left}#printBox .pimg{display:flex;gap:3px;width:92px;height:46px;align-items:center;justify-content:center}#printBox .pimg img{max-width:44px;max-height:44px;object-fit:contain}#printBox .pfoot{margin-top:8px;font-size:7.5pt;color:#555;text-align:center}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .v:not([hidden]){animation:fadeUp .3s ease}@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -118,6 +121,7 @@ button.alt{background:var(--card);color:var(--fg);border:1px solid var(--ln)}
 <button class="alt" onclick="admDelSes()" style="color:var(--vm)">Excluir sessão</button>
 </section>
 <div id="printBox"></div>
+<div id="admToast" class="adm-toast" role="status" hidden></div>
 
 <script>
 const $=i=>document.getElementById(i);
@@ -132,10 +136,12 @@ const MK=(function(){
   return { k: k, a: a, s: s, m: m, u: "https://limiare.github.io/treino/" };
 })();
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const A={tok:'',mk:'',id:'',cod:'',rows:[],bib:[],q:[],busy:false,pend:{},sv:{},op:{},ed:{}};
+const A={tok:'',mk:'',id:'',cod:'',rows:[],bib:[],alunas:[],resumoLista:[],q:[],busy:false,pend:{},sv:{},op:{},ed:{}};
+let _admTm=null;
+function admToast(m){const el=$('admToast');if(!el)return;el.textContent=m;el.hidden=false;clearTimeout(_admTm);_admTm=setTimeout(()=>{el.hidden=true},3200)}
 function show(v){document.querySelectorAll('.v').forEach(e=>e.hidden=e.id!='v-'+v);scrollTo(0,0)}
-function err(e){const m=String(e&&e.message||e);return m.includes('SEM_SENHA')?'Senha ainda não configurada. Na planilha, use o menu Treino → Definir senha do administrador.':m.includes('BLOQ')?'Muitas tentativas. Aguarde 15 minutos.':m.includes('INVALIDO')?'Senha inválida.':m.includes('ORDEM')?'A sessão mudou na planilha. Recarregue a página.':m.includes('DADOS')?'Dados inválidos. Confira os campos.':m.includes('SESSAO')?'Sessão expirada. Entre de novo.':'Falha de conexão. Tente de novo.'}
-function admErr(e){alert(err(e))}
+function err(e){const m=String(e&&e.message||e);return m.includes('SEM_SENHA')?'Senha ainda não configurada. Na planilha, use o menu Treino → Definir senha do administrador.':m.includes('EXISTE')?'Já existe registro com este telefone ou código de sessão.':m.includes('BLOQ')?'Muitas tentativas. Aguarde 15 minutos.':m.includes('INVALIDO')?'Senha inválida.':m.includes('ORDEM')?'A sessão mudou na planilha. Recarregue a página.':m.includes('DADOS')?'Dados inválidos. Confira os campos.':m.includes('SESSAO')?'Sessão expirada. Entre de novo.':'Falha de conexão. Tente de novo.'}
+function admErr(e){admToast(err(e))}
 function toggleAdmPass(){const p=$('admPass'),b=$('admEye'),t=p.type=='password';p.type=t?'text':'password';b.textContent=t?'Ocultar':'Mostrar'}
 function admOk(r){A.tok=r.token;if(r.mk)A.mk=r.mk;if(r.devToken)try{localStorage.setItem('td_adm_dev',r.devToken)}catch(x){}$('btnAdmSair').hidden=false;$('bootM').textContent='';admInit()}
 function admEntrar(){const s=$('admPass').value.trim();if(!s)return($('bootM').textContent='Digite sua senha.');
@@ -152,7 +158,7 @@ if(MK.k){$('bootM').textContent='Autenticando…';google.script.run.withSuccessH
 else{const dt=localStorage.getItem('td_adm_dev');if(dt){$('bootM').textContent='Entrando automaticamente…';
  google.script.run.withSuccessHandler(admOk).withFailureHandler(()=>{try{localStorage.removeItem('td_adm_dev')}catch(x){}$('bootM').textContent=''}).admLoginAuto(dt)}}
 
-function admInit(){admTab('planos');google.script.run.withSuccessHandler(l=>{$('aA').innerHTML=l.map(a=>`<option value="${esc(a.id)}">${esc(a.nome)} (${esc(a.id)})</option>`).join('');A.id=A.id||MK.a||l[0]&&l[0].id;$('aA').value=A.id;admLoad()}).withFailureHandler(admErr).admAlunas(A.tok);
+function admInit(){admTab('planos');google.script.run.withSuccessHandler(l=>{A.alunas=l||[];$('aA').innerHTML=A.alunas.map(a=>`<option value="${esc(a.id)}">${esc(a.nome)} (${esc(a.id)})</option>`).join('');A.id=A.id||MK.a||A.alunas[0]&&A.alunas[0].id;$('aA').value=A.id;admLoad()}).withFailureHandler(admErr).admAlunas(A.tok);
  google.script.run.withSuccessHandler(b=>{A.bib=b||[];initBibCats()}).admBiblioteca(A.tok)}
 function initBibCats(){const cs=['Todas',...new Set(A.bib.map(x=>x.cat))];$('bibCat').innerHTML=cs.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');renderBib()}
 function renderBib(){const el=$('bibList');if(!el)return;const cat=$('bibCat').value||'Todas',q=($('bibQ').value||'').trim().toLowerCase();
@@ -170,7 +176,7 @@ function admAddBib(idx){const x=A.bib[idx];if(!x)return;admFlush();const sg=sugP
  admCall('admSalvarEx',[A.tok,A.id,{row:0,sessao_codigo:A.cod,bloco:x.bloco,exercicio_nome:x.nome,series:sg.s,repeticoes_alvo:sg.r,rir_alvo:sg.rir,descanso_seg:sg.d,observacao_tecnica:x.obs,video_url:x.video,status_video:x.status}],r=>{
   A.rows=r;admSes();$('sM').textContent='adicionado da biblioteca ✓'})}
 function admSinc(){if(!confirm('Copiar todos os vídeos aprovados da aba Biblioteca para os exercícios com o mesmo nome nos planos das alunas?'))return;
- google.script.run.withSuccessHandler(n=>alert(n?n+' exercício(s) atualizado(s) com vídeos aprovados!':'Todos os planos já estavam sincronizados (ou ainda não há vídeos aprovados na Biblioteca).')).withFailureHandler(admErr).admSincVideos(A.tok)}
+ google.script.run.withSuccessHandler(n=>admToast(n?n+' exercício(s) atualizado(s) com vídeos aprovados ✓':'Planos já sincronizados.')).withFailureHandler(admErr).admSincVideos(A.tok)}
 function admTab(t){$('tabP').classList.toggle('on',t=='planos');$('tabA').classList.toggle('on',t=='alunas');$('admPlanos').hidden=t!='planos';$('admAlunas').hidden=t!='alunas';if(t=='alunas')admResumoLoad()}
 function admLoad(){google.script.run.withSuccessHandler(r=>{A.rows=r;admHome();admLibLoad()}).withFailureHandler(admErr).admPlano(A.tok,A.id)}
 function admLibLoad(){const el=$('aLib');el.innerHTML='<p class="m">Carregando liberação de treinos…</p>';
@@ -186,8 +192,18 @@ function admLibSalvar(ativar){const cods=[...document.querySelectorAll('#aLib .l
 function admAluna(){admFlush();A.id=$('aA').value;admLoad()}
 function sesList(){const m={};A.rows.forEach(r=>{const o=m[r.sessao_codigo]=m[r.sessao_codigo]||{cod:r.sessao_codigo,tit:r.sessao_titulo,n:0,min:r.row,pad:r.id_aluna=='*'};o.n++;o.min=Math.min(o.min,r.row);if(r.id_aluna!='*')o.pad=false});return Object.values(m).sort((a,b)=>a.min-b.min)}
 function admHome(){admFlush();$('nsM').textContent='';
- $('aS').innerHTML=sesList().map(s=>`<div class="card"><div class="hd"><div><b>${esc(s.cod)}</b> ${esc(s.tit)} <span class="m">(${s.n})</span>${s.pad?'<br><span class="badge b-ac">Padrão (*)</span>':'<br><span class="badge b-vd">Personalizada</span>'}</div><button class="pill cta-go" onclick="admSes('${esc(s.cod)}')">Abrir</button></div>${s.pad?`<button class="alt" style="padding:8px;min-height:36px;font-size:.85em" onclick="admClonar('${esc(s.cod)}')">Personalizar só para esta aluna</button>`:''}</div>`).join('')||'<p class="m">Nenhuma sessão ainda.</p>';
+ const alOpts=(A.alunas||[]).map(a=>`<option value="${esc(a.id)}"${a.id===A.id?' selected':''}>${esc(a.nome)} (${esc(a.id)})</option>`).join('');
+ $('aS').innerHTML=sesList().map(s=>`<div class="card"><div class="hd"><div><b>${esc(s.cod)}</b> ${esc(s.tit)} <span class="m">(${s.n})</span>${s.pad?'<br><span class="badge b-ac">Padrão (*)</span>':'<br><span class="badge b-vd">Personalizada</span>'}</div><div class="row" style="gap:6px"><button class="pill alt" onclick="admTogDup('${esc(s.cod)}')">Duplicar</button><button class="pill cta-go" onclick="admSes('${esc(s.cod)}')">Abrir</button></div></div>${s.pad?`<button class="alt" style="padding:8px;min-height:36px;font-size:.85em" onclick="admClonar('${esc(s.cod)}')">Personalizar só para esta aluna</button>`:''}<div id="dup_${esc(s.cod)}" class="dup-box" hidden><div class="row"><label class="mini">Para aluna<select id="dupa_${esc(s.cod)}">${alOpts}</select></label><label class="mini">Novo código<input id="dupc_${esc(s.cod)}" value="${esc(s.cod)}_2" maxlength="12"></label></div><label class="mini">Novo título<input id="dupt_${esc(s.cod)}" value="${esc(s.tit)}"></label><button class="cta-go" style="padding:8px;min-height:38px" onclick="admDupRun('${esc(s.cod)}')">Confirmar cópia da sessão</button></div></div>`).join('')||'<p class="m">Nenhuma sessão ainda.</p>';
  show('adm')}
+function admTogDup(cod){const e=$('dup_'+cod);if(e)e.hidden=!e.hidden}
+function admDupRun(cod){
+ const dest=$('dupa_'+cod).value,ncod=$('dupc_'+cod).value.trim().replace(/[^\w-]/g,'').slice(0,12),ntit=$('dupt_'+cod).value.trim();
+ if(!ncod)return admToast('Informe o novo código da sessão.');
+ admCall('admDuplicarSessao',[A.tok,A.id,cod,dest,ncod,ntit],r=>{
+  admToast('Sessão '+cod+' duplicada como '+ncod+' ✓');
+  if(dest===A.id){A.rows=r;admHome()}else{$('dup_'+cod).hidden=true}
+ });
+}
 function admClonar(cod){if(!confirm('Criar uma cópia exclusiva da sessão '+cod+' só para esta aluna (sem alterar as outras)?'))return;
  admCall('admClonarPadrao',[A.tok,A.id,cod],r=>{A.rows=r;admSes(cod)})}
 function sesRows(){return A.rows.filter(r=>r.sessao_codigo==A.cod).sort((a,b)=>a.ordem-b.ordem||a.row-b.row)}
@@ -238,10 +254,19 @@ function admImprimir(){admFlush();const L=sesRows(),sel=$('aA'),aluna=sel&&sel.s
  $('printBox').innerHTML=`<h1>Treino à Distância · ${esc(A.cod)} — ${esc(tit)}</h1><div class="pm">Aluna: <b>${esc(aluna)}</b> · Profissional: Luiz Carlos Alves dos Santos (CREF 089523-G/SP) · Impresso em ${new Date().toLocaleDateString('pt-BR')}</div><table><thead><tr><th>#</th><th>Ilustração</th><th>Exercício · Prescrição · Orientação</th><th>Data:__/__</th><th>Data:__/__</th><th>Data:__/__</th><th>Data:__/__</th></tr></thead><tbody>${rows}</tbody></table><div class="pfoot">Anote carga e repetições realizadas em cada data · Exercise data by RepDB (repdb.co)</div>`;
  setTimeout(()=>window.print(),350)}
 
-// ---- ABA ALUNAS (RETENÇÃO + CADASTRO) ----
+// ---- ABA ALUNAS (RETENÇÃO + CADASTRO + HISTÓRICO) ----
 function admResumoLoad(){const el=$('admAlunas');el.innerHTML='<p class="m">Carregando alunas…</p>';
- google.script.run.withSuccessHandler(L=>{if(!L.length){el.innerHTML='<p class="m">Nenhuma aluna cadastrada.</p>';return}
-  el.innerHTML=L.map(a=>{const bs=[];
+ google.script.run.withSuccessHandler(L=>{A.resumoLista=L||[];
+  if(!A.resumoLista.length){el.innerHTML='<p class="m">Nenhuma aluna cadastrada.</p>';return}
+  el.innerHTML='<div class="card" style="padding:10px"><input id="admAlunaQ" type="search" placeholder="Buscar aluna por nome, ID ou telefone…" oninput="renderAlunasCards()"></div><div id="admAlunasList"></div>';
+  renderAlunasCards();
+ }).withFailureHandler(admErr).admResumo(A.tok)}
+function renderAlunasCards(){
+ const box=$('admAlunasList');if(!box)return;
+ const q=String(($('admAlunaQ')&&$('admAlunaQ').value)||'').trim().toLowerCase();
+ const L=(A.resumoLista||[]).filter(a=>!q||(a.nome+' '+a.id+' '+a.tel).toLowerCase().includes(q));
+ if(!L.length){box.innerHTML='<p class="m">Nenhuma aluna encontrada.</p>';return}
+ box.innerHTML=L.map(a=>{const bs=[];
    if(a.ultDor)bs.push('<span class="badge b-vm">DOR</span>');
    if(a.ultSem)bs.push(`<span class="badge ${a.ultSem=='VERDE'?'b-vd':a.ultSem=='AMARELO'?'b-am':'b-vm'}">${esc(a.ultSem)}</span>`);
    if(a.fadiga)bs.push('<span class="badge b-am">FADIGA 2x</span>');
@@ -251,15 +276,30 @@ function admResumoLoad(){const el=$('admAlunas');el.innerHTML='<p class="m">Carr
    else if(a.status!='ATIVO')bs.push(`<span class="badge b-vm">${esc(a.status)}</span>`);
    const msg=a.ultDor?`Oi ${a.nome}! Vi seu alerta no app hoje. Como você está se sentindo?`:(a.diasSemTreino!==null&&a.diasSemTreino>=4)?`Oi ${a.nome}! Senti sua falta por aqui nos últimos dias. Vamos ajustar o treino para você voltar no seu ritmo?`:`Oi ${a.nome}! Passando para saber como estão os treinos desta semana.`;
    const wa=a.tel?`<a class="pill" style="background:#25d366;color:#fff;text-decoration:none;display:inline-flex;align-items:center" href="https://wa.me/55${esc(a.tel)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>`:'';
-   const det=(a.objetivo?`<p class="m" style="font-size:.84em">🎯 ${esc(a.objetivo)} · Meta: ${a.metaSem||3}x/sem</p>`:`<p class="m" style="font-size:.84em">Meta: ${a.metaSem||3}x/sem</p>`)+(a.restricoes?`<p style="font-size:.84em;color:var(--am);font-weight:600">⚠️ ${esc(a.restricoes)}</p>`:'');
+   const det=(a.objetivo?`<p class="m" style="font-size:.84em">🎯 ${esc(a.objetivo)} · Meta: ${a.metaSem||3}x/sem</p>`:`<p class="m" style="font-size:.84em">Meta: ${a.metaSem||3}x/sem</p>`)+(a.restricoes?`<p style="font-size:.84em;color:var(--am);font-weight:600">⚠️ ${esc(a.restricoes)}</p>`:'')+(a.recado?`<p style="font-size:.82em;color:var(--ac)">💬 Recado ativo: ${esc(a.recado)}</p>`:'');
    const ed=`<div id="ed_${esc(a.id)}" hidden style="margin-top:10px;border-top:1px solid var(--ln);padding-top:8px">
+    <div class="row"><label class="mini">Nome<input id="nm_${esc(a.id)}" value="${esc(a.nome)}"></label><label class="mini">Telefone (DDD)<input id="tl_${esc(a.id)}" value="${esc(a.tel)}"></label><label class="mini">PIN de acesso<input id="pn_${esc(a.id)}" value="${esc(a.pin||'')}" maxlength="12"></label></div>
     <div class="row"><label class="mini">Status<select id="st_${esc(a.id)}"><option${a.status=='ATIVO'?' selected':''}>ATIVO</option><option${a.status=='PENDENTE'?' selected':''}>PENDENTE</option><option${a.status=='PAUSADO'?' selected':''}>PAUSADO</option><option${a.status=='INATIVO'?' selected':''}>INATIVO</option></select></label><label class="mini">Fim ciclo (AAAA-MM-DD)<input id="fc_${esc(a.id)}" value="${esc(a.fimCiclo)}"></label><label class="mini">Meta/sem<input id="ms_${esc(a.id)}" type="number" min="2" max="7" value="${esc(a.metaSem||3)}"></label></div>
     <div class="row"><label class="mini">Valor mensal<input id="vl_${esc(a.id)}" value="${esc(a.valor)}" placeholder="250,00"></label><label class="mini">Forma pagto<input id="pg_${esc(a.id)}" value="${esc(a.pagamento)}" placeholder="Pix"></label></div>
     <label class="mini">Objetivo (visível na Home)<input id="ob_${esc(a.id)}" value="${esc(a.objetivo)}"></label>
     <label class="mini">Restrições / alertas (só admin)<input id="rs_${esc(a.id)}" value="${esc(a.restricoes)}"></label>
-    <button class="cta-go" style="padding:10px;min-height:40px" onclick="admSalvarCad('${esc(a.id)}')">Salvar cadastro</button></div>`;
-   return `<div class="card"><div class="hd"><b>${esc(a.nome)} <span class="m">(${esc(a.id)})</span></b>${wa}</div><div>${bs.join('')}</div>${det}<p class="m">Último: ${a.ultimo||'nunca'} · 30d: <b>${a.treinos30d}</b> · Ciclo até: ${a.fimCiclo||'—'}</p><div class="row"><button class="alt" style="padding:8px;min-height:36px" onclick="admAbrirAluna('${esc(a.id)}')">Planos</button><button class="alt" style="padding:8px;min-height:36px" onclick="admTogEd('${esc(a.id)}')">Cadastro</button><button class="alt" style="padding:8px;min-height:36px" onclick="admDesc('${esc(a.id)}')">Descansos</button><button class="alt" style="padding:8px;min-height:36px" onclick="admRecado('${esc(a.id)}','${esc(a.nome)}')">Recado</button><button class="alt" style="padding:8px;min-height:36px;color:var(--vm)" onclick="admRevogar('${esc(a.id)}','${esc(a.nome)}')">Sair</button></div>${ed}<div id="dc_${esc(a.id)}" class="dc-box" hidden></div></div>`}).join('')})
- .withFailureHandler(admErr).admResumo(A.tok)}
+    <label class="mini">Recado curto na Home (deixe vazio para remover)<input id="rc_${esc(a.id)}" value="${esc(a.recado||'')}" maxlength="300"></label>
+    <button class="cta-go" style="padding:10px;min-height:40px" onclick="admSalvarCad('${esc(a.id)}')">Salvar cadastro e recado</button></div>`;
+   return `<div class="card"><div class="hd"><b>${esc(a.nome)} <span class="m">(${esc(a.id)})</span></b>${wa}</div><div>${bs.join('')}</div>${det}<p class="m">Último: ${a.ultimo||'nunca'} · 30d: <b>${a.treinos30d}</b> · Ciclo até: ${a.fimCiclo||'—'}</p><div class="row" style="flex-wrap:wrap"><button class="alt" style="padding:8px;min-height:36px;flex:1" onclick="admAbrirAluna('${esc(a.id)}')">Planos</button><button class="alt" style="padding:8px;min-height:36px;flex:1" onclick="admTogEd('${esc(a.id)}')">Cadastro</button><button class="alt" style="padding:8px;min-height:36px;flex:1" onclick="admHist('${esc(a.id)}')">Histórico</button><button class="alt" style="padding:8px;min-height:36px;flex:1" onclick="admDesc('${esc(a.id)}')">Descansos</button><button class="alt" style="padding:8px;min-height:36px;color:var(--vm)" onclick="admRevogar('${esc(a.id)}','${esc(a.nome)}')">Sair</button></div>${ed}<div id="hs_${esc(a.id)}" class="dc-box" hidden></div><div id="dc_${esc(a.id)}" class="dc-box" hidden></div></div>`}).join('');
+}
+function admHist(id){
+ const el=$('hs_'+id);if(!el)return;if(!el.hidden){el.hidden=true;return}
+ el.hidden=false;el.innerHTML='<p class="m">Carregando últimas sessões…</p>';
+ google.script.run.withSuccessHandler(L=>{
+  if(!L||!L.length){el.innerHTML='<p class="m">Nenhuma sessão registrada ainda.</p>';return}
+  const bd=s=>s?`<span class="badge ${s=='VERDE'?'b-vd':s=='AMARELO'?'b-am':'b-vm'}">${esc(s)}</span>`:'';
+  el.innerHTML='<b>Últimas sessões realizadas</b>'+L.slice(0,8).map(s=>{
+   const dt=s.data?s.data.split('-').reverse().join('/'):'—';
+   const exs=(s.exs||[]).map(e=>`<div style="margin-top:2px"><b>${esc(e.nome)}:</b> ${e.sets.map(x=>esc(x.c||'—')+'kg×'+esc(x.r||'—')+(x.rir?' (RIR '+esc(x.rir)+')':'')).join(' · ')}</div>`).join('');
+   return `<div class="hist-it"><div><b>${dt}</b> · ${esc(s.cod)} ${bd(s.sem)}${s.dor?' <span class="badge b-vm">DOR</span>':''}${s.dur?' · '+s.dur+' min':''}${s.nota?' · nota '+s.nota+'/5':''}${!s.fim?' <span class="m">(em aberto)</span>':''}</div>${s.obs?`<div class="m" style="margin-top:2px">💬 ${esc(s.obs)}</div>`:''}${exs||'<div class="m">Sem séries registradas.</div>'}</div>`;
+  }).join('');
+ }).withFailureHandler(e=>{el.innerHTML='<p class="m">'+err(e)+'</p>'}).admHistorico(A.tok,id);
+}
 function admAbrirAluna(id){A.id=id;$('aA').value=id;admTab('planos');admLoad()}
 function admTogEd(id){const e=$('ed_'+id);if(e)e.hidden=!e.hidden}
 function fmtSeg(s){if(s==null||s==='')return'—';s=Math.round(+s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
@@ -275,12 +315,10 @@ function admDesc(id){const el=$('dc_'+id);if(!el)return;if(!el.hidden){el.hidden
   <b>Últimas sessões</b>
   <table><tr><th>Data</th><th>Sessão</th><th>Check-in</th><th>Média</th><th>Presc.</th></tr>${d.ult.map(x=>`<tr><td>${esc(String(x.data||'').slice(5).split('-').reverse().join('/'))}</td><td>${esc(x.cod)}</td><td>${bd(x.sem)}</td><td>${fmtSeg(x.media)}</td><td>${fmtSeg(x.presc)}</td></tr>`).join('')}</table>`})
  .withFailureHandler(e=>{el.innerHTML='<p class="m">'+err(e)+'</p>'}).admDescansos(A.tok,id)}
-function admSalvarCad(id){const o={status:$('st_'+id).value,fimCiclo:$('fc_'+id).value,metaSem:$('ms_'+id).value,valor:$('vl_'+id).value,pagamento:$('pg_'+id).value,objetivo:$('ob_'+id).value,restricoes:$('rs_'+id).value};
- google.script.run.withSuccessHandler(()=>{alert('Cadastro salvo!');admResumoLoad()}).withFailureHandler(admErr).admSalvarAluna(A.tok,id,o)}
-function admRecado(id,nome){const txt=prompt('Recado curto na Home de '+nome+' (deixe vazio para remover):');if(txt===null)return;
- google.script.run.withSuccessHandler(()=>alert(txt?'Recado salvo na Home de '+nome+'!':'Recado removido.')).withFailureHandler(admErr).admSalvarRecado(A.tok,id,txt)}
+function admSalvarCad(id){const o={nome:$('nm_'+id).value,tel:$('tl_'+id).value,pin:$('pn_'+id).value,status:$('st_'+id).value,fimCiclo:$('fc_'+id).value,metaSem:$('ms_'+id).value,valor:$('vl_'+id).value,pagamento:$('pg_'+id).value,objetivo:$('ob_'+id).value,restricoes:$('rs_'+id).value,recado:$('rc_'+id).value};
+ google.script.run.withSuccessHandler(()=>{admToast('Cadastro e recado salvos ✓');admResumoLoad()}).withFailureHandler(admErr).admSalvarAluna(A.tok,id,o)}
 function admRevogar(id,nome){if(!confirm('Desconectar todos os celulares salvos de '+nome+'?'))return;
- google.script.run.withSuccessHandler(n=>alert(n+' dispositivo(s) desconectado(s).')).withFailureHandler(admErr).admRevogarDisp(A.tok,id)}
+ google.script.run.withSuccessHandler(n=>admToast(n+' dispositivo(s) desconectado(s) ✓')).withFailureHandler(admErr).admRevogarDisp(A.tok,id)}
 
 // ---- arrastar e soltar pela alça ⠿ ----
 $('sL').onpointerdown=dgStart;let D=null;
