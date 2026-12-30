@@ -142,6 +142,7 @@ input[type=range]{accent-color:var(--ac);padding:6px 0;border:0;background:trans
 .qrow{display:flex;align-items:center;gap:4px;margin:4px 0}.qrow span{font-size:.74em;color:var(--mut);width:40px;flex:none}
 .qrow button{margin:0;padding:6px 4px;min-height:34px;font-size:.8em;border-radius:8px;flex:1}
 .rep-btn{width:auto;min-height:30px;margin:4px 0;padding:4px 10px;font-size:.78em;border-radius:8px;display:inline-block}
+.td-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:#ecf7f0;color:#06120d;padding:10px 16px;border-radius:10px;font-size:.9em;font-weight:700;z-index:90;max-width:92vw;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes fall{to{transform:translateY(100vh) rotate(540deg);opacity:0}}
 @media(prefers-reduced-motion:reduce){.hi-box,.conf,.v:not([hidden]){animation:none}.ring .fg{transition:none}}
@@ -152,8 +153,9 @@ input[type=range]{accent-color:var(--ac);padding:6px 0;border:0;background:trans
 <div class="card">
 <label>Telefone com DDD<input id="tel" type="tel" inputmode="numeric" autocomplete="tel" onkeydown="if(event.key==='Enter')entrar()"></label>
 <label>PIN<div class="pw"><input id="pin" type="password" maxlength="12" onkeydown="if(event.key==='Enter')entrar()"><button type="button" class="alt" id="pinEye" onclick="togglePin()">Mostrar</button></div></label>
-<button class="cta-go" onclick="entrar()">Entrar</button>
+<button id="btnEntrar" class="cta-go" onclick="entrar()">Entrar</button>
 <button class="alt" onclick="abrirCad()">Primeiro acesso? Fazer meu cadastro</button>
+<p class="m" style="font-size:.82em;margin:10px 0 0;text-align:center">Esqueceu seu PIN? Peça ao Prof. Luiz pelo WhatsApp.</p>
 <p id="msg" class="m"></p></div></section>
 
 <section id="v-cad" class="v" hidden>
@@ -294,10 +296,11 @@ input[type=range]{accent-color:var(--ac);padding:6px 0;border:0;background:trans
 <div class="row" id="notas"></div>
 <label>Comentário (opcional)<textarea id="obs" rows="3"></textarea></label>
 </div>
-<button class="cta-go" onclick="enviar()">Enviar</button>
+<button id="btnEnviarFim" class="cta-go" onclick="enviar()">Enviar</button>
 <button class="alt" onclick="voltarTreino()">Voltar ao treino</button><p id="envM" class="m"></p></section>
 
 <section id="v-ok" class="v" hidden><div class="hi-box" style="padding:20px;margin:0 0 12px"><h2 id="okT" style="margin:0;color:#fff">Treino concluído!</h2><p id="okP" style="margin:4px 0 0">Seus dados foram salvos.</p></div><div id="okRes"></div><a id="okWa" class="btn-wa" target="_blank" rel="noopener" hidden>Enviar resumo no WhatsApp</a><button class="alt" id="okHome" onclick="voltarInicio()">Voltar ao início</button></section>
+<div id="tdToast" class="td-toast" role="status" hidden></div>
 
 <script>
 const $=i=>document.getElementById(i);
@@ -340,9 +343,11 @@ function enviarCad(){const d={nome:$('cNome').value.trim(),tel:$('cTel').value.t
  $('cBtn').disabled=true;$('cMsg').textContent='Criando seu cadastro…';
  google.script.run.withSuccessHandler(r=>{try{localStorage.setItem('td_tel',d.tel);if(r.devToken)localStorage.setItem('td_dev',r.devToken)}catch(x){}S.tok=r.token;S.nome=r.nome;S.loginInfo=r;abrirTcle()})
  .withFailureHandler(e=>{$('cBtn').disabled=false;$('cMsg').textContent=err(e)}).cadastrarAluna(d)}
-function entrar(){$('msg').textContent='Entrando…';const tel=$('tel').value;
- google.script.run.withSuccessHandler(r=>{try{localStorage.setItem('td_tel',tel);if(r.devToken)localStorage.setItem('td_dev',r.devToken)}catch(x){}S.tok=r.token;S.nome=r.nome;S.loginInfo=r;r.tcle?carregar():abrirTcle()})
- .withFailureHandler(e=>$('msg').textContent=err(e)).login(tel,$('pin').value)}
+let _tdTm=null;
+function tdToast(m){const el=$('tdToast');if(!el)return;el.textContent=m;el.hidden=false;clearTimeout(_tdTm);_tdTm=setTimeout(()=>{el.hidden=true},3200)}
+function entrar(){if(S.busyEntrar)return;S.busyEntrar=true;const b=$('btnEntrar');if(b){b.disabled=true;b.textContent='Entrando…'}$('msg').textContent='';const tel=$('tel').value;
+ google.script.run.withSuccessHandler(r=>{S.busyEntrar=false;if(b){b.disabled=false;b.textContent='Entrar'}try{localStorage.setItem('td_tel',tel);if(r.devToken)localStorage.setItem('td_dev',r.devToken)}catch(x){}S.tok=r.token;S.nome=r.nome;S.loginInfo=r;r.tcle?carregar():abrirTcle()})
+ .withFailureHandler(e=>{S.busyEntrar=false;if(b){b.disabled=false;b.textContent='Entrar'}$('msg').textContent=err(e)}).login(tel,$('pin').value)}
 function sair(){const dt=localStorage.getItem('td_dev');try{localStorage.removeItem('td_dev');localStorage.removeItem('td_run')}catch(x){}
  if(dt)google.script.run.sairDispositivo(dt);
  clearInterval(ti);clearInterval(tr);S.tok='';S.viuHi=0;$('pin').value='';$('msg').textContent='Você saiu com segurança.';show('login')}
@@ -474,7 +479,7 @@ function retomarTreino(){try{const d=JSON.parse(localStorage.getItem('td_run'));
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function dor(v){S.dor=v;$('d0').classList.toggle('on',!v);$('d1').classList.toggle('on',!!v)}
 function avaliar(){const ci={sono:+$('sono').value,qual:+$('qual').value,en:+$('en').value,dor:S.dor};
- if(!ci.sono)return alert('Informe as horas de sono.');S.ci=ci;
+ if(!ci.sono)return tdToast('Informe as horas de sono antes de continuar.');S.ci=ci;
  google.script.run.withSuccessHandler(sem=>{S.sem=sem;const b=$('sem');b.className='sem '+sem;b.textContent=sem=='VERDE'?'Treino completo':sem=='AMARELO'?'Treino ajustado':'Hoje, sessão leve';
  let t,o;
  if(ci.dor){b.className='sem VERMELHO';b.textContent='Pare e procure avaliação';t='Não treine hoje. Seu profissional será avisado.';o=[['Registrar e avisar','INTERROMPEU']]}
@@ -482,10 +487,12 @@ function avaliar(){const ci={sono:+$('sono').value,qual:+$('qual').value,en:+$('
  else if(sem=='AMARELO'){t='Sugestão: 1 série a menos nos exercícios principais e esforço com 3 repetições na reserva.';o=[['Aceitar sugestão','ACEITOU'],['Manter o treino original','MANTEVE_ORIGINAL']]}
  else{t='Sugestão: só preparação e respiração guiada.';o=[['Aceitar sugestão','ACEITOU'],['Manter o treino original','MANTEVE_ORIGINAL']]}
  $('semT').textContent=t;$('semB').innerHTML=o.map(x=>`<button class="${x[1]=='MANTEVE_ORIGINAL'?'alt':''}" onclick="comecar('${x[1]}')">${x[0]}</button>`).join('')+'<button class="alt" onclick="show(\'ci\')">Voltar ao check-in</button>';show('sem')})
- .withFailureHandler(e=>alert(err(e))).avaliar(S.tok,ci)}
-function comecar(dec){S.dec=dec;google.script.run.withSuccessHandler(r=>{S.sid=r.sid;S.row=r.row;
+ .withFailureHandler(e=>tdToast(err(e))).avaliar(S.tok,ci)}
+function comecar(dec){if(S.busyStart)return;S.busyStart=true;S.dec=dec;document.querySelectorAll('#semB button').forEach(b=>b.disabled=true);
+ google.script.run.withSuccessHandler(r=>{S.busyStart=false;S.sid=r.sid;S.row=r.row;
  if(S.ci.dor){$('okT').textContent='Registrado.';$('okP').textContent='Seu profissional foi avisado. Procure avaliação antes de treinar.';$('okRes').innerHTML='';$('okWa').href=waProf('Oi Prof. Luiz! Registrei um sinal de alerta/dor no check-in do app hoje ('+S.nome+').');$('okWa').textContent='Falar com Prof. Luiz no WhatsApp';$('okWa').hidden=false;return show('ok')}
- S.lastSet=null;montar();show('tr');t0=Date.now();clearInterval(ti);ti=setInterval(tick,1000);reqWakeLock();saveRun();flush()}).withFailureHandler(e=>alert(err(e))).iniciar(S.tok,$('cod').value,S.ci,dec)}
+ S.lastSet=null;montar();show('tr');t0=Date.now();clearInterval(ti);ti=setInterval(tick,1000);reqWakeLock();saveRun();flush()})
+ .withFailureHandler(e=>{S.busyStart=false;document.querySelectorAll('#semB button').forEach(b=>b.disabled=false);tdToast(err(e))}).iniciar(S.tok,$('cod').value,S.ci,dec)}
 function montar(){let rows=S.plano.filter(r=>r.sessao_codigo==$('cod').value).sort((a,b)=>a.ordem-b.ordem);
  const adj=S.dec=='ACEITOU'?S.sem:'VERDE';if(adj=='VERMELHO')rows=rows.filter(r=>r.bloco!='Forca');S.rows=rows;
  let ultB='';const bNom={Preparacao:'Preparação',Forca:'Força',Relaxamento:'Relaxamento',Fechamento:'Fechamento'};
@@ -549,8 +556,8 @@ function flush(){if(busy||!Q.length||!S.sid)return;busy=true;const L=Q.slice(),a
  .withFailureHandler(()=>{busy=false;ui();setTimeout(flush,3000)}).salvarLote(S.tok,S.sid,L)}
 function ui(){$('sv').textContent=Q.length?'salvando…':lat.length?'salvo ✓ '+Math.round(lat[lat.length-1])+' ms':''}
 function toggleSnd(){S.snd=!S.snd;try{localStorage.setItem('td_snd',S.snd?'1':'0')}catch(x){}$('sndBtn').textContent=S.snd?'🔊':'🔇'}
-function pedirNotif(){if(!('Notification' in window))return alert('Este navegador não suporta notificações aqui, mas o aviso sonoro, a vibração e a tela acesa continuam ativos!');
- try{Notification.requestPermission().then(p=>{alert(p=='granted'?'Alertas ativados! Quando o descanso estiver acabando você será avisada.':'Permissão não concedida. O som e a vibração continuam funcionando.')})}catch(x){alert('O navegador bloqueou notificações nesta janela, mas o som, a vibração e a tela acesa continuam ativos.')}}
+function pedirNotif(){if(!('Notification' in window))return tdToast('O som, a vibração e a tela acesa continuam ativos!');
+ try{Notification.requestPermission().then(p=>{tdToast(p=='granted'?'Alertas de descanso ativados ✓':'Som e vibração continuam ativos.')})}catch(x){tdToast('Som, vibração e tela acesa continuam ativos.')}}
 function notif(t,b){try{if('Notification' in window&&Notification.permission=='granted')new Notification(t,{body:b})}catch(x){}}
 let WL=null;
 function reqWakeLock(){try{if('wakeLock' in navigator&&!WL)navigator.wakeLock.request('screen').then(w=>{WL=w;w.addEventListener('release',()=>{WL=null})}).catch(()=>{})}catch(x){}}
@@ -599,9 +606,9 @@ function reenviar(){$('ctM').textContent='Enviando…';
  .withFailureHandler(e=>{$('ctM').textContent=err(e)}).reenviarTermo(S.tok,$('ctEmail').value.trim())}
 function lancarConfete(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;const cs=['#0d7a78','#84cc16','#2dd4bf','#facc15','#fff'];
  for(let i=0;i<28;i++){const d=document.createElement('div');d.className='conf';d.style.left=Math.random()*100+'vw';d.style.background=cs[i%cs.length];d.style.animationDelay=(Math.random()*.5)+'s';document.body.appendChild(d);setTimeout(()=>d.remove(),2300)}}
-function enviar(){if(!S.nota)return alert('Escolha uma nota de 1 a 5.');$('envM').textContent='Enviando…';
+function enviar(){if(S.busyEnd)return;if(!S.nota)return tdToast('Escolha uma nota de 1 a 5.');S.busyEnd=true;const b=$('btnEnviarFim');if(b){b.disabled=true;b.textContent='Enviando…'}$('envM').textContent='Salvando séries e finalizando…';
  const w=setInterval(()=>{if(Q.length||busy)return;clearInterval(w);
-  google.script.run.withSuccessHandler(()=>{clearInterval(tr);S.restEnd=0;document.title='Treino';relWakeLock();if(S.respTi)clearInterval(S.respTi);try{localStorage.removeItem('td_run')}catch(x){}$('okT').textContent='Treino concluído!';$('okP').textContent='Seus dados foram salvos.';resumoFinal();show('ok');lancarConfete()})
-  .withFailureHandler(()=>$('envM').textContent='Falha ao enviar. Toque em Enviar de novo.')
+  google.script.run.withSuccessHandler(()=>{S.busyEnd=false;if(b){b.disabled=false;b.textContent='Enviar'}clearInterval(tr);S.restEnd=0;document.title='Treino';relWakeLock();if(S.respTi)clearInterval(S.respTi);try{localStorage.removeItem('td_run')}catch(x){}$('okT').textContent='Treino concluído!';$('okP').textContent='Seus dados foram salvos.';resumoFinal();show('ok');lancarConfete()})
+  .withFailureHandler(()=>{S.busyEnd=false;if(b){b.disabled=false;b.textContent='Enviar'}$('envM').textContent='Falha ao enviar. Toque em Enviar de novo.'})
   .finalizar(S.tok,S.sid,S.row,S.nota,$('obs').value,Math.round(lat.reduce((a,b)=>a+b,0)/(lat.length||1)))},400)}
 </script></body></html>
